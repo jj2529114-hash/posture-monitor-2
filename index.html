@@ -141,7 +141,7 @@ input{font:inherit;font-size:14px;padding:8px 10px;border-radius:8px;border:1px 
   </div>
 
   <div class="card cl">
-    <h2>AI model (decision tree, simulated training data)</h2>
+    <h2>AI model (decision tree)</h2>
     <div class="hint" style="margin:0 0 10px">The AI looks at the last 2 seconds of angle and movement. It is compared with your label and with the threshold method.</div>
     <table>
       <tr><td>AI decision now</td><td id="aiNow">&ndash;</td></tr>
@@ -166,8 +166,6 @@ input{font:inherit;font-size:14px;padding:8px 10px;border-radius:8px;border:1px 
     <div class="fld">
       <div><label for="cTopic">Phone notifications: ntfy topic</label><input id="cTopic" placeholder="e.g. my-posture-1234" autocomplete="off"></div>
       <div><label for="cSheet">Data storage: Google Sheets web app URL</label><input id="cSheet" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></div>
-      <div><label for="cTgTok">Telegram bot token (optional)</label><input id="cTgTok" placeholder="123456:ABC-DEF..." autocomplete="off"></div>
-      <div><label for="cTgChat">Telegram chat ID (optional)</label><input id="cTgChat" placeholder="e.g. 123456789" autocomplete="off"></div>
       <div><label for="cSec">Notify after abnormal posture for (seconds)</label><input id="cSec" type="number" min="1" max="600" value="10"></div>
     </div>
     <div class="bar" style="margin:0"><button id="cSave" class="pri">Save</button><button id="cTest">Send test</button><span id="cStat" class="hint" style="align-self:center"></span></div>
@@ -192,31 +190,13 @@ const dec=new TextDecoder(),enc=new TextEncoder();
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()||'#888';
 
 /* ================= AI MODEL =================
-   Decision tree (depth 4) trained on SIMULATED data only (simulate_and_train.py).
-   Not validated on real users. Same tree as main.py. */
+   PASTE the function printed by Colab (tree_to_js) over aiPredict below.
+   It must return 1 (slouching) or 0 (good posture).
+   Feature names f.angle_mean, f.angle_max, f.angle_std, f.motion_mean, f.motion_max, f.motion_std
+   must match the feature_names used when the model was trained. */
 let AI_IS_PLACEHOLDER=false;
 function aiPredict(f){
-    if (f.angle_mean <= 22.0187) {
-        if (f.angle_mean <= 19.8625) {
-            return 0;
-        } else {
-            if (f.motion_mean <= 20.3125) {
-                if (f.motion_max <= 32.5000) {
-                    return 0;
-                } else {
-                    return 0;
-                }
-            } else {
-                return 1;
-            }
-        }
-    } else {
-        if (f.angle_mean <= 22.6313) {
-            return 1;
-        } else {
-            return 1;
-        }
-    }
+  return f.angle_mean <= 21.993749618530273 ? 0 : 1;
 }
 /* ============== END AI MODEL ============== */
 const AIWIN=2000,aiBuf=[];
@@ -251,7 +231,7 @@ function renderAI(p,th){
     $(pre+'Rec').textContent=pc(c.tp,c.tp+c.fn);$(pre+'Cnt').textContent=[c.tp,c.tn,c.fp,c.fn].join(' / ')};
   put('ai',aiC);put('th',thC);
   $('aiNow').textContent=p?'Slouching':'Good posture';$('thNow').textContent=th?'Slouching':'Good posture';
-  $('aiNote').textContent='Model trained on simulated data only. Not validated on real users.';
+  $('aiNote').textContent=AI_IS_PLACEHOLDER?'Placeholder rule in use. Paste the trained model to get the real AI result.':'';
 }
 function aiReset(){aiC={tp:0,tn:0,fp:0,fn:0};thC={tp:0,tn:0,fp:0,fn:0};
   ['aiAcc','aiPre','aiRec','aiCnt','thAcc','thPre','thRec','thCnt'].forEach(i=>$(i).textContent='\u2013')}
@@ -437,7 +417,7 @@ function csv(){
 }
 let cfg={topic:'',sheet:'',nsec:10},lastNotify=0,notified=false;
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('pt_cloud')||'{}'))}catch(e){}
-$('cTopic').value=cfg.topic;$('cSheet').value=cfg.sheet;$('cSec').value=cfg.nsec||10;$('cTgTok').value=cfg.tgTok||'';$('cTgChat').value=cfg.tgChat||'';
+$('cTopic').value=cfg.topic;$('cSheet').value=cfg.sheet;$('cSec').value=cfg.nsec||10;
 const cStat=t=>{$('cStat').textContent=t};
 let audioCtx=null;
 function localAlert(title,msg){
@@ -450,7 +430,6 @@ function localAlert(title,msg){
 }
 async function notify(title,msg){
   localAlert(title,msg);
-  if(cfg.tgTok&&cfg.tgChat){try{await fetch('https://api.telegram.org/bot'+encodeURIComponent(cfg.tgTok)+'/sendMessage?chat_id='+encodeURIComponent(cfg.tgChat)+'&text='+encodeURIComponent(title+': '+msg),{mode:'no-cors'})}catch(e){cStat('Telegram failed: '+e.message)}}
   if(cfg.sheet)post({type:'notification',time:new Date().toISOString(),title:title,message:msg});
   if(!cfg.topic)return;
   try{await fetch('https://ntfy.sh/'+encodeURIComponent(cfg.topic),{method:'POST',body:msg,headers:{Title:title,Priority:'high',Tags:'warning'}})}
@@ -475,12 +454,12 @@ function checkNotify(s){
   }else if(s.st===0){notified=false}
 }
 $('cSave').onclick=()=>{
-  cfg.topic=$('cTopic').value.trim();cfg.sheet=$('cSheet').value.trim();cfg.nsec=Math.max(1,parseInt($('cSec').value)||10);cfg.tgTok=$('cTgTok').value.trim();cfg.tgChat=$('cTgChat').value.trim();
+  cfg.topic=$('cTopic').value.trim();cfg.sheet=$('cSheet').value.trim();cfg.nsec=Math.max(1,parseInt($('cSec').value)||10);
   try{localStorage.setItem('pt_cloud',JSON.stringify(cfg))}catch(e){}
   cStat('Saved.');
 };
 $('cTest').onclick=async()=>{
-  cfg.topic=$('cTopic').value.trim();cfg.sheet=$('cSheet').value.trim();cfg.nsec=Math.max(1,parseInt($('cSec').value)||10);cfg.tgTok=$('cTgTok').value.trim();cfg.tgChat=$('cTgChat').value.trim();
+  cfg.topic=$('cTopic').value.trim();cfg.sheet=$('cSheet').value.trim();cfg.nsec=Math.max(1,parseInt($('cSec').value)||10);
   await notify('Posture Trainer','Test notification');
   await post({type:'test',time:new Date().toISOString()});
   cStat('Test sent. Check your phone and your sheet.');
