@@ -471,6 +471,20 @@ setInterval(()=>{
   post({type:'summary',time:new Date().toISOString(),samples:n,avg_angle:+(sa/n).toFixed(2),max_angle:mx,avg_motion:+(sm/n).toFixed(1),bad_percent:+(100*bad/n).toFixed(1),ai_bad_percent:+(100*aib/n).toFixed(1)});
   if(cfg.sheet)cStat('Last upload '+new Date().toLocaleTimeString());
 },10000);
+/* Record sent to the cloud every 10 minutes: AI decision, posture, movement speed, angle, timestamp.
+   Change LOG_MS to test faster, for example 30000 = every 30 seconds. */
+const LOG_MS=10*60*1000;
+function sendLog(){
+  if(!cfg.sheet||!connected||!last||last.a===undefined||last.st>=3)return;
+  post({type:'log',
+    ai_decision:last.ai===1?'Slouching':(last.ai===0?'Good posture':'No AI decision yet'),
+    posture:NAMES[last.st]||'Unknown',
+    movement_speed:+(+last.m).toFixed(1),
+    angle:+(+last.a).toFixed(1),
+    timestamp:new Date().toLocaleString('sv-SE')});
+  cStat('Log sent '+new Date().toLocaleTimeString());
+}
+setInterval(sendLog,LOG_MS);
 let db=null;
 const MAXLOAD=36000;
 const pc2=(a,b)=>b?(100*a/b).toFixed(1)+' %':'\u2013';
